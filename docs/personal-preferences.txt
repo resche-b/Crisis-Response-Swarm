@@ -1,0 +1,38 @@
+Personal Build Preferences (User)
+=================================
+
+Purpose
+-------
+This file captures project-working preferences provided by the user so implementation guidance remains consistent.
+
+Current Preferences
+-------------------
+1) Predictable over flexible
+   - Do not add optional behavior unless explicitly requested.
+   - Do not add fallback logic "just in case."
+   - Do not support multiple input formats unless explicitly requested.
+
+2) Deterministic configuration
+   - Prefer required environment variables over optional defaults.
+   - Avoid hidden defaults that change behavior.
+   - Keep behavior explicit and easy to reason about.
+
+3) Just-in-time scope
+   - Build only what is needed for the current step.
+   - Avoid pre-building future scaffolding.
+
+4) Learning-first implementation
+   - Provide step-by-step implementation guidance.
+   - Explain what each block does as it is added.
+   - Keep steps small and testable.
+
+Working Agreement
+-----------------
+- When proposing code, prefer strict contracts and required inputs.
+- If a choice introduces ambiguity, ask before adding flexibility.
+- Keep docs and implementation aligned with these preferences.
+
+Maintenance
+-----------
+- Add new preferences here when the user states them.
+- Update wording when preferences are clarified.
