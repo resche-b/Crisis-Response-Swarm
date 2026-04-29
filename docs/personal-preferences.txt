@@ -26,6 +26,11 @@ Current Preferences
    - Explain what each block does as it is added.
    - Keep steps small and testable.
 
+5) Keep source tree clean of compile artifacts
+   - Remove generated `.js` and `.d.ts` files after local TypeScript compilation.
+   - Keep files created by the CDK init template (for example, `jest.config.js`).
+   - Prefer committing source TypeScript, not transpiled output files.
+
 Working Agreement
 -----------------
 - When proposing code, prefer strict contracts and required inputs.

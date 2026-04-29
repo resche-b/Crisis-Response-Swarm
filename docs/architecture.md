@@ -42,3 +42,4 @@ Accept one natural-language scenario input, run the Simulation Planner AI agent,
 - LangGraph manages multi-step workflow state and retries.
 - LangChain handles prompt templates, output schemas, and parsing/guardrails.
 - Deterministic code is limited to validation, invariants, and world-state application.
+- Large external payloads are preprocessed into deterministic structured artifacts first; LLMs consume summaries and targeted retrieval slices, never raw multi-hundred-thousand-line API responses.
