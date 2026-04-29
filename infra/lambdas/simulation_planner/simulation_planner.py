@@ -13,9 +13,11 @@ from langchain_core.messages import SystemMessage, HumanMessage
 SIMULATION_METADATA_TABLE = os.environ["SIMULATION_METADATA_TABLE"]
 ANTHROPIC_API_KEY_SECRET_ARN = os.environ["ANTHROPIC_API_KEY_SECRET_ARN"]
 ANTHROPIC_MODEL = os.environ["ANTHROPIC_MODEL"]
+CITY_DATA_FETCH_QUEUE_URL = os.environ["CITY_DATA_FETCH_QUEUE_URL"]
 
 dynamodb = boto3.resource("dynamodb")
 secrets_manager = boto3.client("secretsmanager")
+sqs = boto3.client("sqs")
 simulation_metadata_table = dynamodb.Table(SIMULATION_METADATA_TABLE)
 
 def _response(status_code: int, body: dict) -> dict:
@@ -124,12 +126,31 @@ def _persist_metadata(user_input: str, planner_output: PlannerOutput) -> dict:
             "scenario": planner_output.scenario,
             "scenario_type": planner_output.scenario_type,
             "city": planner_output.city,
+            "state": planner_output.state,
+            "country": planner_output.country,
             "severity": planner_output.severity,
             "time_pressure_hours": planner_output.time_pressure_hours,
             "status": "planned",
             "created_at": created_at,
             "simulation_plan_reasoning": planner_output.reasoning.model_dump(),
         }
+    )
+
+    sqs.send_message(
+        QueueUrl=CITY_DATA_FETCH_QUEUE_URL,
+        MessageBody=json.dumps(
+            {
+                "simulation_id": simulation_id,
+                "city": planner_output.city,
+                "state": planner_output.state,
+                "country": planner_output.country,
+                "scenario": planner_output.scenario,
+                "scenario_type": planner_output.scenario_type,
+                "severity": planner_output.severity,
+                "time_pressure_hours": planner_output.time_pressure_hours,
+                "created_at": created_at,
+            }
+        ),
     )
 
     return {

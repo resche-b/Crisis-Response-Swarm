@@ -5,9 +5,14 @@ import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
 
 /** Tag for the simulation-planner image in the shared Lambda images repo (CrisisResponseSwarmEcrStack). */
-const SIMULATION_PLANNER_IMAGE_TAG = 'simulation-planner';
+const SIMULATION_PLANNER_IMAGE_TAG = 'simulation-planner2';
+/** Tag for the city-data-fetcher image in the shared Lambda images repo. */
+const CITY_DATA_FETCHER_IMAGE_TAG = 'city-data-fetcher2';
 
 export interface CrisisResponseSwarmStackProps extends cdk.StackProps {
   readonly lambdaImagesRepository: ecr.IRepository;
@@ -24,8 +29,29 @@ export class CrisisResponseSwarmStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
-    // Lambda expects SecretString to be JSON: json.loads(...)["ANTHROPIC_API_KEY"] (see simulation_planner.py).
-    // Initial value is JSON with a generated placeholder; replace ANTHROPIC_API_KEY in Secrets Manager with your real key.
+    const cityDataFetchDlq = new sqs.Queue(this, 'CityDataFetchDlq', {
+      queueName: 'crisis-response-swarm-city-data-fetch-dlq',
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    const cityDataFetchQueue = new sqs.Queue(this, 'CityDataFetchQueue', {
+      queueName: 'crisis-response-swarm-city-data-fetch',
+      visibilityTimeout: cdk.Duration.minutes(15),
+      retentionPeriod: cdk.Duration.days(4),
+      deadLetterQueue: {
+        queue: cityDataFetchDlq,
+        maxReceiveCount: 1,
+      },
+    });
+
+    const cityDataBucket = new s3.Bucket(this, 'CityDataBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+    });
+
+
     const anthropicApiKeySecret = new secretsmanager.Secret(this, 'AnthropicApiKeySecret', {
       secretName: 'crisis-swarm/anthropic-api-key',
       description: 'JSON secret { "ANTHROPIC_API_KEY": "..." } for Crisis Swarm lambdas',
@@ -47,11 +73,35 @@ export class CrisisResponseSwarmStack extends cdk.Stack {
         SIMULATION_METADATA_TABLE: simulationMetadataTable.tableName,
         ANTHROPIC_API_KEY_SECRET_ARN: anthropicApiKeySecret.secretArn,
         ANTHROPIC_MODEL: 'claude-sonnet-4-6',
+        CITY_DATA_FETCH_QUEUE_URL: cityDataFetchQueue.queueUrl,
+      },
+    });
+
+    const cityDataFetcherLambda = new lambda.DockerImageFunction(this, 'CityDataFetcherLambda', {
+      code: lambda.DockerImageCode.fromEcr(props.lambdaImagesRepository, {
+        tagOrDigest: CITY_DATA_FETCHER_IMAGE_TAG,
+      }),
+      memorySize: 3008,
+      timeout: cdk.Duration.minutes(15),
+      environment: {
+        CITY_DATA_BUCKET_NAME: cityDataBucket.bucketName,
+        SIMULATION_METADATA_TABLE: simulationMetadataTable.tableName,
       },
     });
 
     anthropicApiKeySecret.grantRead(simulationPlannerLambda);
     simulationMetadataTable.grantWriteData(simulationPlannerLambda);
+    cityDataFetchQueue.grantSendMessages(simulationPlannerLambda);
+
+    simulationMetadataTable.grantReadWriteData(cityDataFetcherLambda);
+    cityDataBucket.grantReadWrite(cityDataFetcherLambda);
+    cityDataFetchQueue.grantConsumeMessages(cityDataFetcherLambda);
+
+    cityDataFetcherLambda.addEventSource(
+      new lambdaEventSources.SqsEventSource(cityDataFetchQueue, {
+        batchSize: 1,
+      }),
+    );
     
     const restApi = new apigateway.RestApi(this, 'CrisisSwarmRestApi', {
       restApiName: 'CrisisSwarmApi',
@@ -73,6 +123,21 @@ export class CrisisResponseSwarmStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'SimulationMetadataTableName', {
       value: simulationMetadataTable.tableName,
       description: 'DynamoDB table name',
+    });
+
+    new cdk.CfnOutput(this, 'CityDataFetchQueueUrl', {
+      value: cityDataFetchQueue.queueUrl,
+      description: 'SQS for CityDataFetcherLambda',
+    });
+
+    new cdk.CfnOutput(this, 'CityDataFetchDlqUrl', {
+      value: cityDataFetchDlq.queueUrl,
+      description: 'DLQ for failed city data fetch jobs',
+    });
+
+    new cdk.CfnOutput(this, 'CityDataBucketName', {
+      value: cityDataBucket.bucketName,
+      description: 'S3 bucket for city data artifacts',
     });
   }
 }

@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $Region = 'us-east-1'
 $EcrRegistry = '905418307151.dkr.ecr.us-east-1.amazonaws.com'
 $RepositoryName = 'crisis-response-swarm/lambda-images'
-$ImageTag = 'simulation-planner'
+$ImageTag = 'simulation-planner2'
 $Remote = "${EcrRegistry}/${RepositoryName}:${ImageTag}"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
